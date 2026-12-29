@@ -1,0 +1,1 @@
+{"symbol":"{{ticker}}","side":"{{strategy.order.action}}","qty":{{strategy.order.contracts}},"time":"{{timenow}}"}

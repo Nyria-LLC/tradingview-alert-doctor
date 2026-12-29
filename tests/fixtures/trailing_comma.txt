@@ -1,0 +1,1 @@
+{"symbol": "AAPL", "action": "sell", "qty": 10,}

@@ -1,0 +1,1 @@
+{"symbol": {{ticker}}, "action": "buy", "qty": 1}
