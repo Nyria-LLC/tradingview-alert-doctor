@@ -1,9 +1,11 @@
 """Command line: listen, check, explain."""
 
 import argparse
+import json
 import os
 import sys
 import urllib.parse
+from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
@@ -68,13 +70,50 @@ def _render_report(report: Report) -> str:
             lines.append(f"{name}: {printable(getattr(report, name) or 'not found')}")
     lines += [f"note: {printable(note)}" for note in report.notes]
     lines += [f"PROBLEM: {printable(problem)}" for problem in report.problems]
+    if report.fix:
+        lines.append("fix: " + printable(report.fix))
     lines.append("clean" if report.ok else f"{len(report.problems)} problem(s)")
     return "\n".join(lines)
 
 
+def _delivery(args: argparse.Namespace, report: Report) -> None:
+    if args.source == "indicator" and any(note.startswith("{{strategy.") for note in report.notes):
+        report.problems.append("indicator alerts cannot fill strategy placeholders, use an order-fill alert")
+    if args.per_minute is not None:
+        if args.per_minute < 0:
+            raise CliError("--per-minute must be nonnegative")
+        if args.per_minute > 5:
+            report.problems.append("at this sustained rate a regular alert exceeds 15 triggers in 3 minutes")
+    if args.content_type is not None:
+        expected = "application/json" if report.format == "json" and report.readable else "text/plain"
+        if args.content_type.partition(";")[0].strip().lower() != expected:
+            report.problems.append(f"content type mismatch, expect {expected}")
+    if args.url is not None:
+        url = args.url.strip()
+        if url != args.url:
+            report.problems.append("remove leading or trailing space from the webhook URL")
+        try:
+            parts = urllib.parse.urlsplit(url)
+            if parts.scheme not in ("http", "https") or not parts.hostname or any(c.isspace() for c in url):
+                raise ValueError
+            if parts.port not in (None, 80, 443):
+                report.problems.append("TradingView only accepts port 80 or 443")
+        except ValueError:
+            report.problems.append("use an HTTP or HTTPS webhook URL with a valid host and port")
+
+
 def _check(args: argparse.Namespace) -> int:
     report = check_bytes(_read_message(args.message))
-    print(_render_report(report))
+    _delivery(args, report)
+    if args.json:
+        print(json.dumps(dict(asdict(report), ok=report.ok)))
+    elif args.one_line:
+        answer = "clean" if report.ok else " | ".join(report.problems)
+        if report.fix:
+            answer += " | fix: " + report.fix
+        print(printable(answer).replace("\n", " "))
+    else:
+        print(_render_report(report))
     return 0 if report.ok else 1
 
 
@@ -112,6 +151,13 @@ def _parser() -> argparse.ArgumentParser:
 
     check = commands.add_parser("check", help="read one alert message")
     check.add_argument("message", help="the message, a file holding it, or - for stdin")
+    check.add_argument("--source", choices=("indicator", "strategy"), help="alert source")
+    check.add_argument("--url", help="webhook destination to inspect offline")
+    check.add_argument("--per-minute", type=int, help="sustained triggers per minute for one regular alert")
+    check.add_argument("--content-type", help="receiver's expected media type")
+    output = check.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="print a JSON report")
+    output.add_argument("--one-line", action="store_true", help="print the verdict and any correction")
     check.set_defaults(run=_check)
 
     explain_ = commands.add_parser("explain", help="say where each alert in a log stopped")

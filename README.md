@@ -78,11 +78,37 @@ alert-doctor check '{"symbol": {{ticker}}, "action": "buy"}'
 ```text
 format: json
 note: {{ticker}}: TradingView fills this in when the alert fires
-PROBLEM: not valid JSON: line 1, column 13: unquoted placeholder {{ticker}}; TradingView fills in text, so write "{{ticker}}"
+PROBLEM: not valid JSON: line 1, column 12: unquoted placeholder {{ticker}}; TradingView fills in text, so write "{{ticker}}"
+fix: {"symbol": "{{ticker}}", "action": "buy"}
 1 problem(s)
 ```
 
 Exit code 0 means clean, 1 means problems, 2 means it couldn't run. A clean message is readable and names a symbol and an action. A missing size is only a note, since many tools set it themselves. Plain text can be clean, such as `buy 1 AAPL`. Finding these in plain text is a best guess.
+
+### Check before sending
+
+Run these offline from the project folder, including in PowerShell.
+
+~~~sh
+python -m alert_doctor check examples/indicator.txt --one-line --source indicator
+python -m alert_doctor check examples/tradingview-strategy.json --json --source strategy
+python -m alert_doctor check "buy 1 AAPL" --url "https://example.org:8080/hook " --per-minute 6 --content-type application/json
+~~~
+
+The last command finds four problems. Remove the trailing space and use port 80 or 443.
+Plain text sends as `text/plain`. Six triggers each minute exceed 15 in three minutes.
+Use the sustained rate for one regular alert. A single burst of six is fine.
+
+Quote text like "`{{ticker}}`". Keep `{{close}}` bare for numbers or quoted for strings.
+Use `{{plot_0}}` through `{{plot_19}}` or a title like `{{plot("Volume MA")}}`.
+Match the title in your script. The checker can't verify plot values offline.
+Strategy order placeholders require an order-fill alert.
+
+`--one-line` prints a verdict and available JSON repair. Check the fix before use.
+Repairs cover curly delimiters, literal newlines, trailing commas and bare text placeholders.
+Masked messages omit the fix. Use sample values when sharing output.
+`--json` returns ok, format, readable, symbol, action, size, notes, problems and fix.
+Missing values are null. Exit 2 writes diagnostics to stderr.
 
 ## explain
 

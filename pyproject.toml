@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alert-doctor"
-version = "0.2.0"
+version = "0.3.0"
 description = "My TradingView alert fired. Why was no order placed?"
 readme = "README.md"
 requires-python = ">=3.10"

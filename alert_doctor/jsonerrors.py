@@ -3,7 +3,7 @@
 import json
 import re
 
-from .tradingview import NUMERIC_PLACEHOLDERS
+from .tradingview import NUMERIC_PLACEHOLDERS, TEXT_PLACEHOLDERS
 
 # Bounded so that a long run of braces or spaces cannot make the scan quadratic.
 PLACEHOLDER = re.compile(r"\{\{([^{}]{1,120})\}\}")
@@ -26,14 +26,48 @@ def looks_like_json(text: str) -> bool:
     return start.startswith(("{", "[")) or bool(re.match(r'["\u201c][\w.]+["\u201d]\s*:', start))
 
 
-def quote_numbers(text: str) -> str:
-    """Quote bare placeholders that TradingView fills with a number, leaving strings alone."""
+NAMED_PLOT = re.compile(r'plot\("\s*[^\s"][^"\r\n]*"\)')
+
+
+def quote_numbers(text: str, *, positions: bool = False) -> str:
+    """Keep numeric slots for field extraction or preserve offsets for errors."""
+    def hide_quotes(found: re.Match[str]) -> str:
+        return found[0].replace('"', '_') if NAMED_PLOT.fullmatch(found[1]) else found[0]
 
     def quote(found: re.Match[str]) -> str:
-        bare = PLACEHOLDER.fullmatch(found[0])
-        return f'"{found[0]}"' if bare and bare[1] in NUMERIC_PLACEHOLDERS else found[0]
+        original = text[found.start():found.end()]
+        if original.startswith('"'):
+            if positions:
+                return found[0]
+            return PLACEHOLDER.sub(escape_plot, original)
+        name = original[2:-2]
+        if name in NUMERIC_PLACEHOLDERS or NAMED_PLOT.fullmatch(name):
+            return '""'.ljust(len(original)) if positions else json.dumps(original)
+        return original
 
-    return _STRING_OR_PLACEHOLDER.sub(quote, text)
+    def escape_plot(found: re.Match[str]) -> str:
+        return found[0].replace('"', r'\"') if NAMED_PLOT.fullmatch(found[1]) else found[0]
+
+    # Keep offsets into the original while scanning strings containing plot titles.
+    return _STRING_OR_PLACEHOLDER.sub(quote, PLACEHOLDER.sub(hide_quotes, text))
+
+
+def repair(text: str) -> str:
+    """Only edit delimiters outside strings and literal line breaks inside them."""
+    def replace(found: re.Match[str]) -> str:
+        token = found[0]
+        if token.startswith('"'):
+            return token.replace("\r", r"\r").replace("\n", r"\n")
+        if token.startswith(","):
+            return ""
+        if token.startswith(("\u201c", "\u2018")):
+            return '"' + token[1:-1] + '"'
+        if token[2:-2] in TEXT_PLACEHOLDERS:
+            return '"' + token + '"'
+        return token
+
+    return re.sub(_STRING_OR_PLACEHOLDER.pattern + r'|\u201c[^\u201c\u201d]*\u201d|\u2018[^\u2018\u2019]*\u2019|,(?=\s*[}\]])',
+                  replace, text, flags=re.DOTALL)
 
 
 def parse(text: str) -> object:
@@ -70,10 +104,10 @@ def _cause(text: str, error: json.JSONDecodeError) -> tuple[str, int]:
         return trailing, len(before) - 1
     if here == "," and text[at + 1 :].lstrip()[:1] in ("}", "]"):
         return trailing, at
-    unquoted = PLACEHOLDER.search(outside)
-    if unquoted:
+    unquoted = PLACEHOLDER.match(text, at - 1) if at else None
+    if unquoted and unquoted[1] in TEXT_PLACEHOLDERS:
         name = unquoted[0]
-        return f'unquoted placeholder {name}; TradingView fills in text, so write "{name}"', at
+        return f'unquoted placeholder {name}; TradingView fills in text, so write "{name}"', unquoted.start()
     if "'" in outside:
         return "single quotes; JSON needs double quotes \"", at
     return error.msg[0].lower() + error.msg[1:], at

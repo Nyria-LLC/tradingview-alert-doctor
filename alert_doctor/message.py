@@ -1,6 +1,5 @@
 """Say what a machine can and cannot take from one alert message."""
 
-import re
 from dataclasses import dataclass, field
 
 from . import fields, jsonerrors
@@ -16,6 +15,7 @@ class Report:
     symbol: str | None = None
     action: str | None = None
     size: str | None = None
+    fix: str | None = None
     readable: bool = True
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -53,13 +53,15 @@ def check_bytes(data: bytes, received: bool = False) -> Report:
 
 
 def _is_known(name: str) -> bool:
-    return name in NUMERIC_PLACEHOLDERS | TEXT_PLACEHOLDERS or bool(re.fullmatch(r'plot\(".*"\)', name))
+    return name in NUMERIC_PLACEHOLDERS | TEXT_PLACEHOLDERS or bool(jsonerrors.NAMED_PLOT.fullmatch(name))
 
 
 def _check_placeholders(text: str, received: bool, report: Report) -> None:
     for name in dict.fromkeys(jsonerrors.PLACEHOLDER.findall(text)):
         shown = "{{" + name + "}}"
-        if not _is_known(name):
+        if name.startswith("plot") and not _is_known(name):
+            report.unreadable(f'{shown}: use a nonempty plot title like {{{{plot("MA")}}}} or plot_0 through plot_19')
+        elif not _is_known(name):
             report.unreadable(f"{shown}: a placeholder TradingView doesn't know, so it arrives as typed")
         elif received:
             hint = "; strategy placeholders only fill in strategy alerts" if name.startswith("strategy.") else ""
@@ -118,9 +120,18 @@ def check_text(text: str, received: bool = False) -> Report:
             try:
                 if received:
                     raise failure
-                jsonerrors.parse(jsonerrors.quote_numbers(text))
-            except jsonerrors.JSONFailure:
-                report.unreadable(f"not valid JSON: {failure}")
+                jsonerrors.parse(jsonerrors.quote_numbers(text, positions=True))
+            except jsonerrors.JSONFailure as error:
+                report.unreadable(f"not valid JSON: {error}")
+                if not received and safe == text:
+                    candidate = jsonerrors.repair(text)
+                    if candidate != text and mask(candidate) == candidate:
+                        try:
+                            jsonerrors.parse(jsonerrors.quote_numbers(candidate))
+                        except jsonerrors.JSONFailure:
+                            pass
+                        else:
+                            report.fix = candidate
                 return report
             data = jsonerrors.parse(jsonerrors.quote_numbers(safe))
             report.notes.append("valid JSON once TradingView fills in the numbers")
