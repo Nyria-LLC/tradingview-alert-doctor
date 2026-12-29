@@ -7,7 +7,14 @@ from typing import NamedTuple
 SYMBOL_KEYS = ("symbol", "ticker", "sym", "instrument", "pair", "tickerid")
 ACTION_KEYS = ("action", "side", "order_action", "signal", "direction", "cmd")
 SIZE_KEYS = ("qty", "quantity", "size", "contracts", "amount", "shares", "lots", "lot", "units", "notional")
-ACTIONS = frozenset({"buy", "sell", "long", "short", "close", "exit", "flat", "flatten", "cover"})
+ACTIONS = frozenset({
+    "buy", "sell", "long", "short", "open", "enter", "entry", "close", "exit", "flat", "flatten", "cover",
+    "buy_to_open", "sell_to_open", "buy_to_close", "sell_to_close", "sell_short", "buy_to_cover",
+    "bto", "sto", "stc",
+})
+# BTC is Bitcoin almost everywhere. It reads as buy to close only in option
+# shorthand, where another symbol and a number follow: "BTC SPY 4/01 460p".
+_BUY_TO_CLOSE = re.compile(r"^\s*BTC(?=\s+[A-Z]{1,6}\s+\d)")
 
 _ACTION_WORD = re.compile(rf"(?i)(?<![\w.]){'(' + '|'.join(sorted(ACTIONS)) + ')'}(?![\w.])")
 _NUMBER = r"\d+(?:\.\d+)?%?"
@@ -49,9 +56,16 @@ def _labelled(text: str, names: tuple[str, ...]) -> str | None:
     return found[1] if found else None
 
 
+def is_action(word: str) -> bool:
+    return re.sub(r"[\s-]+", "_", word.strip().lower()) in ACTIONS or word.strip() == "BTC"
+
+
 def from_text(text: str) -> Fields:
+    shorthand = _BUY_TO_CLOSE.match(text)
+    if shorthand:
+        text = text[shorthand.end():]
     action_match = _ACTION_WORD.search(text)
-    action = _labelled(text, ACTION_KEYS) or (action_match[1] if action_match else None)
+    action = "BTC" if shorthand else _labelled(text, ACTION_KEYS) or (action_match[1] if action_match else None)
 
     symbol = _labelled(text, SYMBOL_KEYS)
     if not symbol:

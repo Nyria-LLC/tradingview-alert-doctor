@@ -70,13 +70,15 @@ def _check_placeholders(text: str, received: bool, report: Report) -> None:
 
 
 def _check_fields(report: Report) -> None:
-    for name, value in (("symbol", report.symbol), ("action", report.action), ("size", report.size)):
+    for name, value in (("symbol", report.symbol), ("action", report.action)):
         if value is None:
             report.problems.append(f"names no {name}")
     action = report.action
-    if action and "{{" not in action and action.lower() not in fields.ACTIONS:
-        report.problems.append(f'action "{action}" is not buy, sell, long, short, close, exit, flat or cover')
+    if action and "{{" not in action and not fields.is_action(action):
+        report.problems.append(f'action "{action}" is not one most tools read, such as buy, sell, open, close or exit')
     size = report.size
+    if size is None:
+        report.notes.append("names no size; fine if your tool sets the size itself")
     if size and "{{" not in size:
         try:
             number = float(size.removesuffix("%"))

@@ -70,7 +70,7 @@ PROBLEM: not valid JSON: line 1, column 13: unquoted placeholder {{ticker}}; Tra
 1 problem(s)
 ```
 
-Exit code 0 means clean, 1 means problems, 2 means it couldn't run. A clean message is readable and names a symbol, an action and a size. Plain text can be clean, such as `buy 1 AAPL`. Finding these in plain text is a best guess.
+Exit code 0 means clean, 1 means problems, 2 means it couldn't run. A clean message is readable and names a symbol and an action. A missing size is only a note, since many tools set it themselves. Plain text can be clean, such as `buy 1 AAPL`. Finding these in plain text is a best guess.
 
 ## explain
 

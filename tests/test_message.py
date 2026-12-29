@@ -79,7 +79,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(r.format, "text")
         self.assertEqual(r.symbol, "BTCUSD")
         self.assertIn("no action", joined(r.problems))
-        self.assertIn("no size", joined(r.problems))
+        self.assertIn("no size", joined(r.notes))
 
     def test_plain_text_with_everything(self) -> None:
         for text in ("buy 5 AAPL", "SELL BTCUSD qty=0.5", "NASDAQ:AAPL long 10 shares"):
@@ -89,8 +89,26 @@ class CheckTest(unittest.TestCase):
 
     def test_missing_fields_in_json(self) -> None:
         r = check_text('{"note":"hello"}')
-        for word in ("no symbol", "no action", "no size"):
+        for word in ("no symbol", "no action"):
             self.assertIn(word, joined(r.problems))
+        self.assertIn("no size", joined(r.notes))
+
+    def test_the_words_traders_use(self) -> None:
+        for text, symbol, action in (
+            ("open long SPY", "SPY", "open"),
+            ('{"action":"OPEN","direction":"LONG","ticker":"SPY"}', "SPY", "OPEN"),
+            ('{"symbol":"AAPL","action":"sell_short"}', "AAPL", "sell_short"),
+            ('{"symbol":"AAPL","action":"Buy to Open"}', "AAPL", "Buy to Open"),
+            ("STC 1 NQ", "NQ", "STC"),
+            ("BTO SPY 1/15 740C", "SPY", "BTO"),
+            ("BTC SPY 4/01 460p @ 2.40", "SPY", "BTC"),
+            ("buy BTC", "BTC", "buy"),
+            ("BTC long", "BTC", "long"),
+        ):
+            with self.subTest(text=text):
+                r = check_text(text)
+                self.assertTrue(r.ok, r.problems)
+                self.assertEqual((r.symbol, r.action), (symbol, action))
 
     def test_unrecognised_action_and_zero_size(self) -> None:
         r = check_text('{"symbol":"AAPL","action":"go","qty":0}')
@@ -107,7 +125,7 @@ class CheckTest(unittest.TestCase):
 
     def test_bar_volume_is_not_a_size(self) -> None:
         r = check_text('{"symbol":"AAPL","action":"buy","volume":12000}')
-        self.assertIn("no size", joined(r.problems))
+        self.assertIsNone(r.size)
 
     def test_secrets_never_echoed(self) -> None:
         r = check_text('{"symbol":"AAPL","action":"zzsecret","qty":1,"token":"abc123"}')
