@@ -1,0 +1,10 @@
+format: json
+symbol: {{ticker}}
+action: {{strategy.order.action}}
+size: {{strategy.order.contracts}}
+note: {{ticker}}: TradingView fills this in when the alert fires
+note: {{strategy.order.action}}: TradingView fills this in when the alert fires (strategy alerts only)
+note: {{strategy.order.contracts}}: TradingView fills this in when the alert fires (strategy alerts only)
+note: {{timenow}}: TradingView fills this in when the alert fires
+note: valid JSON; TradingView sends it as application/json
+clean

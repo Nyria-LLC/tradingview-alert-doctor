@@ -1,0 +1,6 @@
+format: text
+symbol: AAPL
+action: Long
+size: 10
+note: plain text, not JSON; TradingView sends it as text/plain
+clean

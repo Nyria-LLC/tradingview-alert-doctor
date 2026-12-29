@@ -23,13 +23,25 @@ pipx run . check "buy 1 AAPL"   # or run it without installing
 
 `python -m alert_doctor` also works from this folder.
 
+## Examples
+
+Run `python -m alert_doctor check examples/indicator.txt` from this folder.
+Each output below comes from running `check` on the linked message.
+
+| Alert | Message | Output |
+| --- | --- | --- |
+| TradingView strategy | [JSON](examples/tradingview-strategy.json) | [Result](examples/tradingview-strategy.output.txt) |
+| TradingView indicator | [Template](examples/indicator.txt) | [Result](examples/indicator.output.txt) |
+| Discord call | [Text](examples/discord-call.txt) | [Result](examples/discord-call.output.txt) |
+| Option order | [JSON](examples/option-order.json) | [Result](examples/option-order.output.txt) |
+
 ## listen
 
 ```sh
 alert-doctor listen --log alerts.jsonl --forward http://127.0.0.1:9000/order
 ```
 
-It answers 200 at once, then prints and stores one record per alert. `--forward` passes the same body on and records the answer. `--port` defaults to 8787.
+It reads the body, answers 200, then prints and stores one record per alert. `--forward` passes the same body on and records the answer. `--port` defaults to 8787.
 
 Three test posts from the same computer, to a receiver that rejects every POST:
 
@@ -122,6 +134,17 @@ Made by the team at [Nyria](https://nyria.io). The tool doesn't need Nyria and n
 ```sh
 python -m unittest
 ```
+
+Loopback results from `tests/test_server.py`:
+
+| Request | Observed result |
+| --- | --- |
+| Two identical alerts sent with an old `timenow` | Two 200 responses and two records, each over a minute late |
+| Two chunks containing `buy ` and `AAPL` | 200 and one body containing `buy AAPL` |
+| 1 MiB body | 200, original size recorded, first 256 KiB retained |
+| 300,000 bytes with forwarding enabled | No delivery to the local target |
+| Three of ten bytes sent before a 10-second stall | 200, three bytes recorded as incomplete, no forwarding |
+| Invalid chunk separator | 400 |
 
 ## Licence
 

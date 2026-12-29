@@ -108,6 +108,7 @@ class ListenTest(unittest.TestCase):
         for request in (
             b"POST / HTTP/1.1\r\nContent-Length: abc\r\n\r\n",
             b"POST / HTTP/1.1\r\nContent-Length: -5\r\n\r\n",
+            b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nbuyX\r\n0\r\n\r\n",
             b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
         ):
             with self.subTest(request=request):
@@ -118,6 +119,26 @@ class ListenTest(unittest.TestCase):
         self.raw(port, b"POST / HTTP/1.1\r\nContent-Length: 50\r\n\r\nbuy")
         record = self.records()[0]
         self.assertEqual((record["body"], record["incomplete"]), ("buy", True))
+
+    def test_stalled_upload_keeps_partial_body_without_forwarding(self) -> None:
+        other, url = target(self, 200)
+        port = self.start(forward=url)
+        with socket.create_connection(("127.0.0.1", port), timeout=15) as sock:
+            sock.sendall(b"POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nbuy")
+            self.assertIn(b"200", sock.recv(1024).split(b"\r\n")[0])
+        record = self.records()[0]
+        self.assertEqual((record["body"], record["size"], record["incomplete"]), ("buy", 3, True))
+        self.assertEqual(other.seen, [])
+
+    def test_late_duplicate_alerts_are_recorded_separately(self) -> None:
+        port = self.start()
+        body = b'{"symbol":"AAPL","action":"buy","qty":1,"timenow":"2020-01-01T00:00:00Z"}'
+        for _ in range(2):
+            self.assertEqual(self.post(port, body, {"Content-Type": "application/json"}), 200)
+        records = self.records(2)
+        self.assertEqual([r["body"] for r in records], [body.decode()] * 2)
+        for record in records:
+            self.assertGreater(record["age_ms"], 60000)
 
     def test_get_is_not_an_alert(self) -> None:
         port = self.start()

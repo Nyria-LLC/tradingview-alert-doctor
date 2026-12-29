@@ -1,0 +1,9 @@
+format: json
+symbol: {{ticker}}
+action: buy
+size: 5
+note: {{ticker}}: TradingView fills this in when the alert fires
+note: {{close}}: TradingView fills this in when the alert fires
+note: {{timenow}}: TradingView fills this in when the alert fires
+note: valid JSON once TradingView fills in the numbers
+clean

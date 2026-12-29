@@ -29,7 +29,8 @@ class Body:
 
     def take(self, stream: BinaryIO, length: int) -> None:
         while length and self.size < DRAIN:
-            chunk = stream.read(min(length, _STEP, DRAIN - self.size))
+            # Keep bytes as they arrive, even if the next read times out.
+            chunk = stream.read1(min(length, _STEP, DRAIN - self.size))
             if not chunk:
                 self.incomplete = True
                 return
@@ -51,7 +52,8 @@ def read_body(stream: BinaryIO, length: str | None, encoding: str | None) -> Bod
                 body.take(stream, count)
                 if body.incomplete:
                     break
-                stream.readline(3)
+                if body.size < DRAIN and stream.readline(3) != b"\r\n":
+                    raise BadRequest
         else:
             count = int(length or 0)
             if count < 0:

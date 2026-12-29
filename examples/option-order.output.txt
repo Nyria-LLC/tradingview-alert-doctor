@@ -1,0 +1,6 @@
+format: json
+symbol: SPY
+action: BTO
+size: 2
+note: valid JSON; TradingView sends it as application/json
+clean
